@@ -21,6 +21,9 @@ PRIVATE_ROOTS = {
     ".ssh",
 }
 PLACEHOLDERS = {"state/journal/.gitkeep", "state/theses/.gitkeep"}
+# The single reviewed .claude entry: a symlink that exposes skills/ to Claude Code
+# as project skills. Any other target, mode or path under .claude stays blocked.
+PROJECT_SKILLS_LINK = (".claude/skills", b"120000", b"../skills")
 
 
 def git(*args, data=None):
@@ -44,6 +47,11 @@ def main():
             credential = root == ".env" or root.startswith((".env.", ".envrc", ".mcp.json"))
             if not (private or credential):
                 continue
+            link_path, link_mode, link_target = PROJECT_SKILLS_LINK
+            if path == link_path and mode == link_mode and stage == b"0":
+                info = git("--no-replace-objects", "cat-file", "blob", oid)
+                if info == link_target:
+                    continue
             if path in PLACEHOLDERS and mode in (b"100644", b"100755") and stage == b"0":
                 info = git(
                     "--no-replace-objects", "cat-file", "--batch-check", data=oid + b"\n"

@@ -183,3 +183,43 @@ def test_replacement_refs_cannot_hide_private_placeholder_blob(repo):
     # Normal cat-file now sees the empty replacement; the commit retains original.
     assert git(repo, "cat-file", "-s", original).strip() == b"0"
     assert run_guard(repo).returncode == 1
+
+
+def stage_symlink(root, name, target, mode="120000"):
+    oid = git(root, "hash-object", "-w", "--stdin", data=target).decode().strip()
+    git(root, "update-index", "--add", "--cacheinfo", f"{mode},{oid},{name}")
+
+
+def test_project_skills_symlink_is_the_only_allowed_claude_entry(repo):
+    # .claude/skills -> ../skills makes the repo's skills auto-load in Claude Code.
+    stage_symlink(repo, ".claude/skills", b"../skills")
+    assert run_guard(repo).returncode == 0
+    stage(repo, ".claude/settings.local.json")
+    assert run_guard(repo).returncode == 1
+
+
+@pytest.mark.parametrize(
+    ("name", "target", "mode"),
+    [
+        (".claude/skills", b"../state", "120000"),
+        (".claude/skills", b"/etc", "120000"),
+        (".claude/skills", b"../skills", "100644"),
+        (".claude/Skills", b"../skills", "120000"),
+        (".claude/skills/x", b"../skills", "120000"),
+    ],
+)
+def test_project_skills_exemption_is_exact(repo, name, target, mode):
+    stage_symlink(repo, name, target, mode)
+    assert run_guard(repo).returncode == 1
+
+
+def test_project_skills_symlink_is_not_ignored():
+    result = subprocess.run(
+        ["git", "check-ignore", "--no-index", "-q", "--", ".claude/skills"],
+        cwd=ROOT,
+        capture_output=True,
+    )
+    assert result.returncode == 1
+    link = ROOT / ".claude" / "skills"
+    assert link.is_symlink()
+    assert os.readlink(link) == "../skills"
