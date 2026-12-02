@@ -74,3 +74,10 @@ htmlcov/
 /.env.*
 /.envrc*
 /.mcp.json*
+
+# Exception: .claude/skills is a tracked symlink to ../skills so Claude Code
+# auto-loads this repo's skills. Everything else under .claude stays ignored
+# (and blocked by scripts/check_private_data_paths.py).
+!/.claude/
+/.claude/*
+!/.claude/skills
